@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>محفظتي</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0; min-height: 100vh;
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+      display: flex; align-items: center; justify-content: center;
+      padding: 20px; color: #fff;
+    }
+    .card {
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 24px; padding: 32px 24px;
+      width: 100%; max-width: 400px; text-align: center;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+    }
+    .icon-circle {
+      width: 64px; height: 64px; border-radius: 50%;
+      background: linear-gradient(135deg, #3b82f6, #2563eb);
+      display: flex; align-items: center; justify-content: center;
+      margin: 0 auto 16px; font-size: 28px;
+      box-shadow: 0 8px 20px rgba(37, 99, 235, 0.4);
+    }
+    h2 { margin: 0 0 8px; font-weight: 800; font-size: 22px; }
+    p.sub { margin: 0 0 24px; color: #cbd5e1; font-size: 14px; }
+    input {
+      width: 100%; padding: 14px; border-radius: 14px;
+      border: 1px solid rgba(255,255,255,0.2);
+      background: rgba(15, 23, 42, 0.6); color: #fff;
+      font-size: 16px; text-align: center; outline: none; margin-bottom: 14px;
+    }
+    input:focus { border-color: #60a5fa; }
+    button {
+      width: 100%; padding: 14px; border-radius: 14px;
+      border: none; font-size: 16px; font-weight: 700;
+      cursor: pointer; transition: 0.2s;
+    }
+    .btn-primary { background: linear-gradient(135deg, #3b82f6, #2563eb); color: #fff; }
+    .error { color: #fca5a5; font-size: 13px; margin-top: 10px; min-height: 20px; }
+    .hidden { display: none !important; }
+    .user-name { font-size: 18px; font-weight: 700; color: #93c5fd; margin-bottom: 6px; }
+    .balance-box {
+      background: linear-gradient(135deg, #1d4ed8, #2563eb);
+      border-radius: 20px; padding: 24px 16px; margin: 18px 0;
+      border: 1px solid rgba(255,255,255,0.2);
+    }
+    .balance-label { font-size: 14px; color: #dbeafe; margin-bottom: 4px; }
+    .balance-val { font-size: 46px; font-weight: 800; line-height: 1.2; }
+    .currency { font-size: 18px; font-weight: 600; color: #bfdbfe; }
+    .readonly-badge {
+      display: inline-block; background: rgba(251, 191, 36, 0.15);
+      color: #fcd34d; border: 1px solid rgba(251, 191, 36, 0.3);
+      padding: 8px 16px; border-radius: 12px; font-size: 13px; font-weight: 600;
+    }
+    .admin-panel { margin-top: 20px; padding-top: 20px; border-top: 1px solid rgba(255,255,255,0.15); }
+    .admin-btns { display: flex; gap: 10px; }
+    .btn-add { background: #10b981; color: #fff; }
+    .btn-sub { background: #ef4444; color: #fff; }
+    .logout { margin-top: 18px; background: transparent; color: #94a3b8; font-size: 13px; text-decoration: underline; padding: 6px; }
+  </style>
+</head>
+<body>
+  <div class="card" id="loginScreen">
+    <div class="icon-circle">🔒</div>
+    <h2>محفظتي الرقمية</h2>
+    <p class="sub">أدخل كلمة المرور لعرض الرصيد</p>
+    <input type="text" id="passInput" placeholder="اكتب كلمة المرور هنا..." />
+    <button class="btn-primary" onclick="checkLogin()">دخول</button>
+    <div class="error" id="errorMsg"></div>
+  </div>
+
+  <div class="card hidden" id="walletScreen">
+    <div class="icon-circle">💳</div>
+    <div class="user-name" id="displayName">جاري التحميل...</div>
+    <div class="balance-box">
+      <div class="balance-label">رصيدك الحالي</div>
+      <div>
+        <span class="balance-val" id="displayBalance">0</span>
+        <span class="currency">نقطة / جنيه</span>
+      </div>
+    </div>
+    <div id="userBadge" class="readonly-badge">🔒 وضع العرض فقط</div>
+    <div id="adminControls" class="admin-panel hidden">
+      <input type="number" id="amountInput" placeholder="اكتب المبلغ (مثلاً 50)" />
+      <div class="admin-btns">
+        <button class="btn-add" onclick="changeBalance(1)">+ إضافة رصيد</button>
+        <button class="btn-sub" onclick="changeBalance(-1)">- خصم رصيد</button>
+      </div>
+    </div>
+    <button class="logout" onclick="location.reload()">تسجيل الخروج</button>
+  </div>
+
+  <script>
+    let walletRef = null;
+    let walletData = null;
+    let role = null;
+
+    const base = "https://www.gstatic." + "com/firebasejs/10.12.2/";
+    const s1 = document.createElement("script");
+    s1.src = base + "firebase-app-compat.js";
+    document.head.appendChild(s1);
+
+    s1.onload = () => {
+      const s2 = document.createElement("script");
+      s2.src = base + "firebase-firestore-compat.js";
+      document.head.appendChild(s2);
+      s2.onload = startFirebase;
+    };
+
+    function startFirebase() {
+      const firebaseConfig = {
+        apiKey: "AIzaSyBmiO-LVi2QRhxUTCQXZAu7VyfptJOW7dI",
+        authDomain: "my-wallet-4abed." + "firebaseapp.com",
+        projectId: "my-wallet-4abed",
+        storageBucket: "my-wallet-4abed.firebasestorage.app",
+        messagingSenderId: "137034282461",
+        appId: "1:137034282461:web:ffc94084df2d9902733234"
+      };
+
+      firebase.initializeApp(firebaseConfig);
+      const db = firebase.firestore();
+      walletRef = db.collection("wallet").doc("user2");
+
+      walletRef.onSnapshot((snap) => {
+        if (snap.exists) {
+          walletData = snap.data();
+          document.getElementById("displayName").textContent = walletData.name || "محفظتي";
+          document.getElementById("displayBalance").textContent = walletData.balance ?? 0;
+        }
+      }, (err) => {
+        document.getElementById("errorMsg").textContent = "خطأ في الاتصال: " + err.message;
+      });
+    }
+
+    function checkLogin() {
+      const entered = document.getElementById("passInput").value.trim();
+      const err = document.getElementById("errorMsg");
+
+      if (!walletData) {
+        err.textContent = "جاري الاتصال بالسيرفر، انتظر ثانيتين واضغط دخول...";
+        return;
+      }
+
+      if (entered === String(walletData.adminPass)) {
+        role = "admin";
+        openWallet();
+      } else if (entered === String(walletData.userPass)) {
+        role = "user";
+        openWallet();
+      } else {
+        err.textContent = "❌ كلمة المرور غير صحيحة";
+      }
+    }
+
+    function openWallet() {
+      document.getElementById("loginScreen").classList.add("hidden");
+      document.getElementById("walletScreen").classList.remove("hidden");
+      if (role === "admin") {
+        document.getElementById("userBadge").classList.add("hidden");
+        document.getElementById("adminControls").classList.remove("hidden");
+      }
+    }
+
+    function changeBalance(multiplier) {
+      const val = Number(document.getElementById("amountInput").value);
+      if (!val || val <= 0) return alert("اكتب رقماً صحيحاً أولاً");
+      walletRef.update({
+        balance: firebase.firestore.FieldValue.increment(val * multiplier)
+      });
+      document.getElementById("amountInput").value = "";
+    }
+  </script>
+</body>
+  </html>
+  
